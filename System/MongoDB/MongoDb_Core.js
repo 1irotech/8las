@@ -1,4 +1,4 @@
-import { userData, groupData, systemData, pluginData } from "../MongoDB/MongoDB_Schema.js";
+import { userData, groupData, systemData, pluginData, pokemonData } from "../MongoDB/MongoDB_Schema.js";
 import mongoose from "mongoose";
 
 // ─── In-Memory Cache ──────────────────────────────────────────────────────────
@@ -382,6 +382,106 @@ async function unbanGroup(groupID) {
   _setGroup(groupID, { bangroup: false });
 }
 
+// SET NSFW
+async function setNSFW(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+
+  if (!group) {
+    await groupData.create({ id: groupID, nsfw: true });
+  } else if (!group.nsfw) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { nsfw: true } }
+    );
+  }
+
+  _setGroup(groupID, { nsfw: true });
+}
+
+// CHECK NSFW
+async function checkNSFW(groupID) {
+  const cached = _getGroup(groupID);
+  if (cached?.nsfw !== undefined) return cached.nsfw;
+
+  const group = await groupData.findOne({ id: groupID });
+
+  if (!group) {
+    _setGroup(groupID, { nsfw: false });
+    return false;
+  }
+
+  _setGroup(groupID, { nsfw: group.nsfw });
+  return group.nsfw;
+}
+
+// DISABLE NSFW
+async function delNSFW(groupID) {
+  const group = await groupData.findOne({ id: groupID });
+
+  if (!group) {
+    await groupData.create({ id: groupID, nsfw: false });
+  } else if (group.nsfw) {
+    await groupData.findOneAndUpdate(
+      { id: groupID },
+      { $set: { nsfw: false } }
+    );
+  }
+
+  _setGroup(groupID, { nsfw: false });
+}
+
+// ================= POKEMON SYSTEM =================
+
+// SAVE POKEMON
+async function savePokemon(userId, poke) {
+  await pokemonData.create({
+    owner: userId,
+    pokeId: poke.id,
+    name: poke.name,
+    shiny: poke.isShiny,
+
+    hp: poke.hp,
+    atk: poke.atk,
+    def: poke.def,
+    spd: poke.spd
+  });
+}
+
+// GET ALL USER POKEMON
+async function getUserPokemons(userId) {
+  return await pokemonData.find({ owner: userId });
+}
+
+// GET SINGLE POKEMON
+async function getPokemonById(userId, pokeId) {
+  return await pokemonData.findOne({ owner: userId, pokeId });
+}
+
+// ADD XP + LEVEL SYSTEM
+async function addXP(userId, pokeId, amount) {
+  const poke = await pokemonData.findOne({ owner: userId, pokeId });
+  if (!poke) return;
+
+  poke.exp += amount;
+
+  if (poke.exp >= 100) {
+    poke.level += 1;
+    poke.exp = 0;
+
+    poke.hp += 10;
+    poke.atk += 5;
+    poke.def += 5;
+    poke.spd += 3;
+  }
+
+  await poke.save();
+}
+
+// DELETE POKEMON
+async function deletePokemon(userId, pokeId) {
+  await pokemonData.deleteOne({ owner: userId, pokeId });
+}
+
 // ─── Plugin Functions ─────────────────────────────────────────────────────────
 
 // PUSH NEW INSTALLED PLUGIN IN DATABASE
@@ -461,8 +561,16 @@ export {
   banGroup,           // BAN GROUP
   checkBanGroup,      // CHECK BAN STATUS OF A GROUP
   unbanGroup,         // UNBAN GROUP
+  setNSFW,            // ENABLE NSFW MODE
+  checkNSFW,          // CHECK NSFW STATUS
+  delNSFW,            // DISABLE NSFW MODE
+  savePokemon,        // SAVE / CATCH POKEMON
+  getUserPokemons,    // GET ALL USER POKEMONS
+  getPokemonById,     // GET SINGLE POKEMON
+  addXP,              // ADD XP & LEVEL UP POKEMON
+  deletePokemon,      // DELETE / RELEASE POKEMON
   getPluginURLs,      // GET ALL INSTALLED PLUGIN URLs
-  getAllPlugins,       // GET ALL INSTALLED PLUGINS
+  getAllPlugins,      // GET ALL INSTALLED PLUGINS
   clearUserCache,     // CLEAR USER CACHE (userId or all)
   clearGroupCache,    // CLEAR GROUP CACHE (groupId or all)
   clearSystemCache,   // CLEAR SYSTEM CACHE
